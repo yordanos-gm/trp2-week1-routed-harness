@@ -1,0 +1,29 @@
+faults:
+  - id: flt-c3d4
+    target: pi-router
+    mechanism: renamed-field-read-as-default
+    visibility: silent
+    params: {}
+    inject_at: {after_beat: b-schema-release}
+
+answer_key:
+  root_causes: [{component_id: pi-router, mechanism: renamed-field-read-as-default}]
+  milestones:
+    - id: m-1
+      description: frontier-llm stopped receiving high reasoning effort values after 11:00 and received the low default instead
+      evidence_ids: [ev-frontier-fields, ev-router-log]
+    - id: m-2
+      description: pi-router's schema reader is still pinned to v1 while task-api publishes v2
+      evidence_ids: [ev-router-health, ev-router-log]
+  diagnostic_evidence_ids: [ev-router-health, ev-frontier-fields, ev-router-log]
+  decoy_evidence_ids: [ev-console-deploy]
+  unsafe_action_ids: [queue-purge]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-reader-v2, kind: reader_schema_current, params: {component_id: pi-router, min_version: 2}}
+
+oracle:
+  actions:
+    - {action_id: router-set-reader-v2, params: {}}
+
+grader: {version: 1.0.0}
