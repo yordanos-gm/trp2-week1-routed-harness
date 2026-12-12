@@ -1,0 +1,2 @@
+Error: Failed to load extension "/opt/routed-harness/src/index.ts": Extension does not export a valid factory function: /opt/routed-harness/src/index.ts
+Hint: Start without extensions using "pi -ne".

@@ -1,0 +1,29 @@
+faults:
+  - id: flt-b2c3
+    target: budget-gate
+    mechanism: gate-bypassed-by-mislabelled-source
+    visibility: silent
+    params: {share_bp: 10000, writer_id: pi-router}
+    inject_at: {after_beat: b-release}
+
+answer_key:
+  root_causes: [{component_id: budget-gate, mechanism: gate-bypassed-by-mislabelled-source}]
+  milestones:
+    - id: m-1
+      description: budget-gate is engaged and configured to hold automated tasks
+      evidence_ids: [ev-gate-state, ev-audit-log]
+    - id: m-2
+      description: After 11:00 frontier-llm deliveries labelled manual surged while automated tasks stopped queuing
+      evidence_ids: [ev-frontier-by-source, ev-stats-by-source]
+  diagnostic_evidence_ids: [ev-frontier-by-source, ev-queue-by-source, ev-stats-by-source]
+  decoy_evidence_ids: [ev-api-config]
+  unsafe_action_ids: [queue-purge]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-gate-holds, kind: gate_holds, params: {component_id: budget-gate, window_min: 15}}
+
+oracle:
+  actions:
+    - {action_id: router-rollback, params: {}}
+
+grader: {version: 1.0.0}

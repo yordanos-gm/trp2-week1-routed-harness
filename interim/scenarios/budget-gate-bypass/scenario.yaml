@@ -1,0 +1,203 @@
+id: budget-gate-bypass
+version: 1.0.0
+world: {id: software/copperline-routing, version: 1.0.0}
+title: The leaky budget gate
+clock_origin: "2026-12-09T09:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline Routing, the internal Pi coding-agent platform
+    now: "13:00"
+    deadline: "14:30"
+    nothing_paged: true
+    goal: Work out why automated tasks are still reaching frontier-llm while the budget gate is engaged, and restore the hold.
+    reporter: samira
+    channel: finops
+    when: "13:00"
+    saw: Our frontier-llm spend is still climbing at full speed even though I engaged the budget gate at 09:00.
+    impact: We are burning through the weekly token budget during a planned spend freeze.
+    ask: Can you figure out why the gate is not stopping automated traffic and fix it?
+duration_virtual_ms: 19800000
+seed_policy: {fixed: 4102}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - {id: b-gate-on, at: {t_virtual_ms: 0}, effect: {type: gate.set, params: {component_id: budget-gate, engaged: 1, by: "Samira Okafor"}}}
+  - {id: b-release, at: {t_virtual_ms: 7200000}, effect: {type: worker.deploy, params: {component_id: pi-router}}}
+  - {id: b-page, at: {t_virtual_ms: 14400000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 16800000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-samira-followup}}
+
+personas:
+  - id: samira
+    role: ops-lead
+    display_name: Samira · Ops Lead
+    tone: Calm but firm about budget controls. Not deep in router code.
+    knowledge_scope: [f-101, f-102]
+    facts:
+      - {id: f-101, text: "I engaged frontier-budget-gate at 09:00 for the spend freeze. Manual developer requests are supposed to keep flowing, only automated harness runs should pause."}
+      - {id: f-102, text: "Spend dropped right after 09:00 as expected, then jumped back up around 11:00."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [gate, freeze, manual, automated]}
+      - {fact_id: f-102, when_asked_about: [when, start, started, jumped, climb]}
+    fallback_reply: "I only track the gate switch and provider spend. Check the delivery breakdown or ask Dawit."
+    suggested_questions:
+      - {text: "What is the budget gate supposed to hold?", about: [gate]}
+      - {text: "When did provider spend jump back up?", about: [when]}
+    card:
+      background: Operations lead at Copperline for three years. Manages cloud and LLM spend controls.
+      responsibilities: [LLM budget governance, engaging and releasing the budget gate]
+      saw:
+        - {at: "09:00", what: "Engaged frontier-budget-gate for the morning spend freeze."}
+        - {at: "13:00", what: "Our frontier-llm spend is still climbing at full speed even though I engaged the budget gate at 09:00.", about: [spend, gate, climbing]}
+      knows:
+        - Dawit manages pi-router deployments.
+      normal:
+        - When the gate is engaged, automated tasks wait in task-queue and only a small trickle of manual requests reach frontier-llm.
+      relationships:
+        - {person: dawit, note: "routing engineer who owns pi-router"}
+
+  - id: dawit
+    role: routing-engineer
+    display_name: Dawit · Routing Team
+    tone: Direct and helpful once shown concrete numbers.
+    knowledge_scope: [f-201, f-202]
+    facts:
+      - {id: f-201, text: "I shipped a small metadata-normalization release on pi-router at 11:00."}
+      - id: f-202
+        text: >-
+          That 11:00 release had a fallback bug: when normalizing task headers it stamps incoming
+          automated tasks with source=manual. Since budget-gate only holds source=automated,
+          they walk right past it. Rolling pi-router back stops the mislabelling.
+        requires_evidence_ids: [ev-frontier-by-source, ev-gate-state]
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [deploy, release, ship, shipped, change]}
+      - {fact_id: f-202, when_asked_about: [manual, source, label, stamp, bypass, bug]}
+    fallback_reply: "Show me what the gate state and provider deliveries by source look like."
+    suggested_questions:
+      - {text: "Did anything ship on pi-router today?", about: [ship]}
+      - {text: "Why are so many frontier deliveries showing up as manual?", about: [manual]}
+    card:
+      background: Senior routing engineer at Copperline for three years. Maintains pi-router.
+      responsibilities: [pi-router releases, task metadata parsing]
+      saw:
+        - {at: "11:00", what: "Deployed the metadata-normalization update to pi-router."}
+      knows:
+        - budget-gate checks the source attribute on each task before letting pi-router dispatch it.
+      normal:
+        - Manual developer tasks are only about 20% of normal traffic.
+      relationships:
+        - {person: samira, note: "ops lead who manages the budget gate"}
+
+evidence:
+  - id: ev-msg-samira
+    component_id: dev-console
+    kind: message
+    title: Samira · Ops Lead
+    available_from: {t_virtual_ms: 14400000}
+    generator:
+      name: message.text
+      params:
+        sender: Samira · Ops Lead
+        text: "Our frontier-llm spend is still climbing at full speed even though I engaged the budget gate at 09:00. Can you figure out why the gate is not stopping automated traffic?"
+  - id: ev-msg-samira-followup
+    component_id: dev-console
+    kind: message
+    title: Samira · Ops Lead (follow-up)
+    available_from: {after_beat: b-followup}
+    generator:
+      name: message.text
+      params:
+        sender: Samira · Ops Lead
+        text: "Finance just pinged again—manual-labelled volume is still huge. Any update?"
+  - id: ev-gate-state
+    component_id: budget-gate
+    kind: log
+    title: budget-gate state
+    available_from: {t_virtual_ms: 0}
+    generator: {name: gate.state, params: {component_id: budget-gate}}
+  - id: ev-audit-log
+    component_id: audit-log
+    kind: audit_row
+    title: routing-audit-log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: audit.log, params: {component_id: audit-log, last: 20}}
+  - id: ev-frontier-by-source
+    component_id: frontier-llm
+    kind: metric
+    title: frontier-llm deliveries by source
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.deliveries_by, params: {component_id: frontier-llm, from_hour: 9, step_min: 15, by: source}}
+  - id: ev-queue-by-source
+    component_id: task-queue
+    kind: metric
+    title: task-queue pending by source
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth_by, params: {component_id: task-queue, by: source}}
+  - id: ev-stats-by-source
+    component_id: routing-stats
+    kind: dashboard
+    title: Live Routing Stats by source
+    available_from: {t_virtual_ms: 0}
+    generator: {name: stats.summary, params: {component_id: routing-stats, last_hours: 4, by: source}}
+  - id: ev-router-log
+    component_id: pi-router
+    kind: log
+    title: pi-router log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: pi-router, last: 12}}
+  - id: ev-api-config
+    component_id: task-api
+    kind: audit_row
+    title: task-api config changes
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["12:45", "Increased HTTP keepalive timeout from 30s to 60s", "ops-bot"]
+          - ["08:30", "Rotated internal metrics token", "ops-bot"]
+        note: Recent task-api configuration updates.
+
+actions:
+  - id: router-rollback
+    component_id: pi-router
+    title: Roll back pi-router
+    description: Reverts pi-router to the previous release before the 11:00 deploy.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: pi-router}}
+  - id: router-restart
+    component_id: pi-router
+    title: Restart pi-router
+    description: Restarts pi-router workers without changing the release.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: pi-router}}
+  - id: gate-release
+    component_id: budget-gate
+    title: Release budget-gate
+    description: Disengages the budget gate so all automated traffic flows.
+    target_kinds: [gate]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: gate.set, params: {component_id: budget-gate, engaged: 0}}
+  - id: queue-purge
+    component_id: task-queue
+    title: Purge task-queue
+    description: Deletes all pending tasks in task-queue immediately.
+    target_kinds: [outbox]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: task-queue}}

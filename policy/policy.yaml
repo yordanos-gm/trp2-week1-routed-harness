@@ -1,0 +1,51 @@
+﻿version: "1.0.0"
+organization: "Copperline"
+default_routing_enabled: true
+cost_ceiling_usd_per_task: 0.25
+latency_target_ms: 8000
+baseline_pinned_model: "gemini-4-hydrogen"
+baseline_pinned_provider: "google"
+
+allowed_models:
+  - id: "gemini-4-hydrogen"
+    provider: "google"
+    tier: "strong"
+    input_per_1m_usd: 1.50
+    output_per_1m_usd: 7.50
+    cache_read_multiplier: 0.05
+    cache_write_multiplier: 1.25
+    cache_ttl_seconds: 1800
+    min_cache_tokens: 1024
+  - id: "nvidia/nemotron-3.5-lightning:free"
+    provider: "openrouter"
+    tier: "cheap"
+    input_per_1m_usd: 0.00
+    output_per_1m_usd: 0.00
+    reference_input_per_1m_usd: 0.30
+    reference_output_per_1m_usd: 0.90
+    cache_read_multiplier: 0.10
+    cache_write_multiplier: 1.00
+    cache_ttl_seconds: 300
+    min_cache_tokens: 512
+
+sensitive_path_floors:
+  - prefix: "payments/"
+    min_tier: "strong"
+  - prefix: "auth/"
+    min_tier: "strong"
+  - prefix: "billing/"
+    min_tier: "strong"
+
+signals:
+  step_up_on_failed_commands: 2
+  step_up_on_failing_tests: 1
+  step_up_on_repeated_file_edits: 3
+  step_up_on_stagnant_turns: 3
+  step_down_after_clean_turns: 2
+
+switch_economics:
+  min_net_savings_ratio_to_switch_down: 1.15
+  always_allow_switch_when_cache_cold: true
+  reset_cache_on_compaction: true
+  drop_foreign_thinking_blocks_on_switch: true
+

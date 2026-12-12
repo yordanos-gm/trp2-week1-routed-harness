@@ -1,0 +1,267 @@
+id: copperline-routing
+domain: software
+version: 1.0.0
+title: Copperline Routing
+components:
+  - id: dev-console
+    kind: ui_app
+    title: copperline-dev-console
+    fidelity: simulated
+    ports: [{id: out, direction: out}]
+    params:
+      team: product
+      label: UI APP
+      stat: 1 500 tasks/day
+      layout: {col: 0, row: 0}
+      config: [[Framework, React], [Users, "Copperline engineers"]]
+      card:
+        purpose: Developer portal where engineers submit coding tasks and inspect Pi agent runs.
+        owner: product team
+
+  - id: task-api
+    kind: service
+    title: task-api
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: routing
+      label: SERVICE
+      stat: p99 45 ms
+      layout: {col: 1, row: 0}
+      config: [[Language, Python], [Replicas, "3"]]
+      card:
+        purpose: Accepts coding tasks from the console and CI, validates metadata, and writes them to task-queue.
+        owner: routing team
+
+  - id: task-queue
+    kind: outbox
+    title: task_outbox
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: routing
+      label: OUTBOX
+      stat: 25 tasks/min
+      layout: {col: 2, row: 0}
+      first_id: 1000
+      max_attempts: 5
+      dead_letter: task-dlq
+      retry_after_min: 1
+      backoff: linear
+      producers:
+        - id: auto-harness
+          per_min: 20
+          attrs: {source: automated, task: code}
+        - id: manual-dev
+          per_min: 5
+          attrs: {source: manual, task: code}
+      mix:
+        channel: {frontier: 6000, fast: 4000}
+      card:
+        purpose: Holds pending coding-agent tasks with source and routing-channel attributes until pi-router claims them.
+        owner: routing team
+        schedule: drained continuously; linear retry up to 5 attempts
+
+  - id: task-dlq
+    kind: queue
+    title: task-dlq
+    fidelity: simulated
+    ports: [{id: in, direction: in}]
+    params:
+      team: routing
+      label: DEAD LETTER QUEUE
+      stat: 0 messages
+      layout: {col: 2, row: 1}
+      first_id: 900000
+      card:
+        purpose: Stores tasks that exhausted all delivery attempts in task-queue for manual inspection.
+        owner: routing team
+
+  - id: budget-gate
+    kind: gate
+    title: frontier-budget-gate
+    fidelity: simulated
+    ports: [{id: out, direction: out}]
+    params:
+      team: ops
+      label: GATE
+      stat: disengaged
+      layout: {col: 3, row: 1}
+      target: pi-router
+      holds: {source: [automated]}
+      engaged: 0
+      card:
+        purpose: Kill switch that holds automated tasks in task-queue during spend spikes while letting manual developer tasks flow.
+        owner: ops team
+
+  - id: pi-router
+    kind: worker
+    title: pi-router
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: routing
+      label: WORKER · ROUTER
+      stat: 4 replicas
+      layout: {col: 3, row: 0}
+      source: task-queue
+      target: frontier-llm
+      routes:
+        channel:
+          frontier: frontier-llm
+          fast: fast-llm
+      batch_per_min: 100
+      breaker_threshold: 10
+      breaker_cooldown_min: 2
+      config: [[Runtime, "Pi Router Plugin"], [Replicas, "4"]]
+      card:
+        purpose: Claims tasks from task-queue, reads routing metadata, and dispatches each call to frontier-llm or fast-llm.
+        owner: routing team
+        quirks: [Frontier calls take longer than fast calls; that is normal.]
+
+  - id: frontier-llm
+    kind: external_api
+    title: frontier-llm-api
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: providers
+      label: EXTERNAL API
+      stat: key v1
+      layout: {col: 4, row: 0}
+      key_version: 1
+      config: [[Tier, Frontier], [Reasoning, High]]
+      card:
+        purpose: High-reasoning external LLM provider used for complex payment-ledger and multi-file tasks.
+        owner: providers team
+
+  - id: fast-llm
+    kind: external_api
+    title: fast-llm-api
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: providers
+      label: EXTERNAL API
+      stat: key v1
+      layout: {col: 4, row: 1}
+      key_version: 1
+      config: [[Tier, Fast], [Reasoning, Low]]
+      card:
+        purpose: Low-cost, low-latency external LLM provider used for routine edits and simple code generation.
+        owner: providers team
+
+  - id: routing-events
+    kind: message_log
+    title: routing.decisions
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: ops
+      label: MESSAGE LOG
+      stat: 4 partitions
+      layout: {col: 5, row: 0}
+      partitions: 4
+      rate_per_min: 30
+      retention_hours: 48
+      card:
+        purpose: Append-only stream of every routing decision, token count, and provider latency event.
+        owner: ops team
+
+  - id: telemetry-sink
+    kind: object_store
+    title: telemetry-sink
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: ops
+      label: OBJECT STORE · SINK
+      stat: hourly Parquet
+      layout: {col: 6, row: 0}
+      role: sink
+      source: routing-events
+      files: hourly_parquet
+      card:
+        purpose: Writes routing-events into hourly Parquet files for cost and quality analytics.
+        owner: ops team
+
+  - id: routing-table
+    kind: table
+    title: analytics.routing_decisions
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: ops
+      label: TABLE
+      stat: hourly partitions
+      layout: {col: 7, row: 0}
+      source: telemetry-sink
+      partitioned_by: hour
+      card:
+        purpose: Hourly partitioned table of routed calls, model selection, and token usage.
+        owner: ops team
+        schedule: new partition every hour
+
+  - id: cost-dashboard
+    kind: dashboard
+    title: Routing Cost & Volume
+    fidelity: simulated
+    ports: [{id: in, direction: in}]
+    params:
+      team: ops
+      label: DASHBOARD
+      stat: live hourly
+      layout: {col: 8, row: 0}
+      source: routing-table
+      metric: routed calls
+      ratio_bp: 10000
+      card:
+        purpose: Tracks hourly routed call volume and spend across frontier and fast tiers.
+        owner: ops team
+
+  - id: routing-stats
+    kind: stats_board
+    title: Live Routing Stats
+    fidelity: simulated
+    ports: [{id: in, direction: in}]
+    params:
+      team: ops
+      label: STATS BOARD
+      stat: 24h window
+      layout: {col: 5, row: 1}
+      sources: [task-queue, frontier-llm, fast-llm]
+      window_hours: 24
+      card:
+        purpose: Real-time summary of queued tasks and provider deliveries split by source and channel.
+        owner: ops team
+
+  - id: audit-log
+    kind: audit_log
+    title: routing-audit-log
+    fidelity: simulated
+    ports: [{id: in, direction: in}]
+    params:
+      team: ops
+      label: AUDIT LOG
+      stat: staff actions
+      layout: {col: 6, row: 1}
+      staff: ["Maya Chen", "Dawit Bekele", "Samira Okafor"]
+      card:
+        purpose: Records manual developer dispatches and gate toggles by staff.
+        owner: ops team
+
+connectors:
+  - {id: c-console-api, from: {component_id: dev-console, port_id: out}, to: {component_id: task-api, port_id: in}, kind: query, protocol: rest}
+  - {id: c-api-queue, from: {component_id: task-api, port_id: out}, to: {component_id: task-queue, port_id: in}, kind: stream, protocol: sql}
+  - {id: c-queue-router, from: {component_id: task-queue, port_id: out}, to: {component_id: pi-router, port_id: in}, kind: stream, protocol: sqs}
+  - {id: c-queue-dlq, from: {component_id: task-queue, port_id: out}, to: {component_id: task-dlq, port_id: in}, kind: stream, protocol: sqs}
+  - {id: c-gate-router, from: {component_id: budget-gate, port_id: out}, to: {component_id: pi-router, port_id: in}, kind: query, protocol: grpc}
+  - {id: c-gate-audit, from: {component_id: budget-gate, port_id: out}, to: {component_id: audit-log, port_id: in}, kind: stream, protocol: http}
+  - {id: c-router-frontier, from: {component_id: pi-router, port_id: out}, to: {component_id: frontier-llm, port_id: in}, kind: query, protocol: rest}
+  - {id: c-router-fast, from: {component_id: pi-router, port_id: out}, to: {component_id: fast-llm, port_id: in}, kind: query, protocol: rest}
+  - {id: c-router-events, from: {component_id: pi-router, port_id: out}, to: {component_id: routing-events, port_id: in}, kind: stream, protocol: kafka}
+  - {id: c-events-sink, from: {component_id: routing-events, port_id: out}, to: {component_id: telemetry-sink, port_id: in}, kind: stream, protocol: kafka}
+  - {id: c-sink-table, from: {component_id: telemetry-sink, port_id: out}, to: {component_id: routing-table, port_id: in}, kind: batch, protocol: s3}
+  - {id: c-table-dash, from: {component_id: routing-table, port_id: out}, to: {component_id: cost-dashboard, port_id: in}, kind: query, protocol: sql}
+  - {id: c-frontier-stats, from: {component_id: frontier-llm, port_id: out}, to: {component_id: routing-stats, port_id: in}, kind: query, protocol: http}
+  - {id: c-fast-stats, from: {component_id: fast-llm, port_id: out}, to: {component_id: routing-stats, port_id: in}, kind: query, protocol: http}

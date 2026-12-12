@@ -1,0 +1,2 @@
+Error: Failed to load extension "/opt/routed-harness/src/index.ts": Failed to load extension: Command "/route" registered by extension "/opt/routed-harness/src/index.ts" must define handler().
+Hint: Start without extensions using "pi -ne".

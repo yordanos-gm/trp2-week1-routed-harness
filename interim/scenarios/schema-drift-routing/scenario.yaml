@@ -1,0 +1,210 @@
+id: schema-drift-routing
+version: 1.0.0
+world: {id: software/copperline-routing, version: 1.0.0}
+title: Silent low-effort fallback
+clock_origin: "2026-12-09T09:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline Routing, the internal Pi coding-agent platform
+    now: "13:00"
+    deadline: "14:30"
+    nothing_paged: true
+    goal: Work out why complex frontier coding tasks are suddenly running at low reasoning effort, and restore full-effort routing.
+    reporter: maya
+    channel: eng-agents
+    when: "13:00"
+    saw: Our complex payment-ledger PRs have been failing CI since late morning with shallow patches that look like low-effort runs.
+    impact: Engineers cannot trust the Pi harness on critical ledger fixes before the afternoon release.
+    ask: Can you find out why frontier runs are getting low-effort responses and fix it?
+duration_virtual_ms: 19800000
+seed_policy: {fixed: 4103}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-schema
+    at: {t_virtual_ms: 0}
+    effect:
+      type: worker.schema
+      params:
+        component_id: pi-router
+        writer_id: task-api
+        subject: routing.task
+        field: reasoning_tier
+        renamed_to: effort_level
+        value: high
+        default: low
+        every: 4
+        version: 2
+  - {id: b-schema-release, at: {t_virtual_ms: 7200000}, effect: {type: service.schema_release, params: {component_id: task-api}}}
+  - {id: b-page, at: {t_virtual_ms: 14400000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 16800000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-maya-followup}}
+
+personas:
+  - id: maya
+    role: eng-lead
+    display_name: Maya · Engineering Lead
+    tone: Focused on code quality and CI pass rates. Not deep in schema registries.
+    knowledge_scope: [f-101, f-102]
+    facts:
+      - {id: f-101, text: "Nothing is crashing or timing out—every PR gets a patch, but the patches miss edge cases like a low-reasoning run."}
+      - {id: f-102, text: "The morning runs passed CI fine. The shallow patches started showing up right after 11:00."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [error, errors, crash, failing, patch, patches]}
+      - {fact_id: f-102, when_asked_about: [when, start, started, morning]}
+    fallback_reply: "I only see the PR diffs and CI results. Check what pi-router is sending to frontier-llm."
+    suggested_questions:
+      - {text: "Are the runs throwing errors or just producing bad patches?", about: [error]}
+      - {text: "When did the shallow patches start?", about: [when]}
+    card:
+      background: Engineering lead for Copperline's payments team for two years. Reviews critical ledger PRs.
+      responsibilities: [payments CI quality, release sign-off]
+      saw:
+        - {at: "11:30", what: "Two payment-ledger PRs failed unit tests with surprisingly shallow edits."}
+        - {at: "13:00", what: "Our complex payment-ledger PRs have been failing CI since late morning with shallow patches that look like low-effort runs.", about: [patches, shallow, effort]}
+      knows:
+        - Dawit owns task-api and pi-router.
+      normal:
+        - Complex ledger tasks request high reasoning effort and pass CI on the first or second try.
+      relationships:
+        - {person: dawit, note: "routing engineer who owns task-api and pi-router"}
+
+  - id: dawit
+    role: routing-engineer
+    display_name: Dawit · Routing Team
+    tone: Precise and helpful once shown the health check or provider payload values.
+    knowledge_scope: [f-201, f-202]
+    facts:
+      - {id: f-201, text: "At 11:00 task-api rolled out routing.task schema v2, which renamed reasoning_tier to effort_level."}
+      - id: f-202
+        text: >-
+          pi-router's /health shows its schema reader is still pinned to v1. When it decodes v2
+          messages from task-api it cannot find the old field name and falls back to low.
+          Bumping pi-router's schema reader to v2 fixes it immediately.
+        requires_evidence_ids: [ev-router-health, ev-frontier-fields]
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [deploy, release, schema, change, changed, ship]}
+      - {fact_id: f-202, when_asked_about: [v1, v2, reader, default, effort, reasoning_tier, effort_level]}
+    fallback_reply: "Check pi-router /health and the field values reaching frontier-llm, then tell me what you see."
+    suggested_questions:
+      - {text: "Did task-api or pi-router ship a schema change today?", about: [schema]}
+      - {text: "Why is pi-router still reading schema v1?", about: [v1]}
+    card:
+      background: Senior routing engineer at Copperline for three years. Maintains task-api and pi-router.
+      responsibilities: [routing schema contracts, pi-router releases]
+      saw:
+        - {at: "11:00", what: "Published routing.task schema v2 on task-api."}
+      knows:
+        - task-api writes typed task payloads that pi-router decodes before calling frontier-llm.
+      normal:
+        - pi-router's schema reader version matches task-api's latest published schema.
+      relationships:
+        - {person: maya, note: "payments lead who flags regressions in agent patch quality"}
+
+evidence:
+  - id: ev-msg-maya
+    component_id: dev-console
+    kind: message
+    title: Maya · Engineering Lead
+    available_from: {t_virtual_ms: 14400000}
+    generator:
+      name: message.text
+      params:
+        sender: Maya · Engineering Lead
+        text: "Our complex payment-ledger PRs have been failing CI since late morning with shallow patches that look like low-effort runs."
+  - id: ev-msg-maya-followup
+    component_id: dev-console
+    kind: message
+    title: Maya · Engineering Lead (follow-up)
+    available_from: {after_beat: b-followup}
+    generator:
+      name: message.text
+      params:
+        sender: Maya · Engineering Lead
+        text: "Another ledger PR just came back with a low-effort patch. Have we found why?"
+  - id: ev-router-health
+    component_id: pi-router
+    kind: log
+    title: pi-router /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: pi-router}}
+  - id: ev-router-log
+    component_id: pi-router
+    kind: log
+    title: pi-router log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: pi-router, last: 15}}
+  - id: ev-frontier-fields
+    component_id: frontier-llm
+    kind: metric
+    title: frontier-llm reasoning field values
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.field_values, params: {component_id: frontier-llm, from_hour: 9, step_min: 15}}
+  - id: ev-frontier-calls
+    component_id: frontier-llm
+    kind: metric
+    title: frontier-llm calls and errors
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: frontier-llm, from_hour: 9, step_min: 15}}
+  - id: ev-queue-depth
+    component_id: task-queue
+    kind: metric
+    title: task-queue pending depth
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: task-queue, from_hour: 9, step_min: 15}}
+  - id: ev-console-deploy
+    component_id: dev-console
+    kind: audit_row
+    title: dev-console UI deploys
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, release, note]
+        rows:
+          - ["12:52", "dev-console v4.8.2", "Updated dark-mode contrast on PR diff badges"]
+          - ["08:40", "dev-console v4.8.1", "Fixed pagination on agent run history"]
+        note: Recent frontend releases.
+
+actions:
+  - id: router-set-reader-v2
+    component_id: pi-router
+    title: Upgrade pi-router schema reader to v2
+    description: Updates pi-router's schema reader to decode routing.task v2 payloads.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.set_reader, params: {component_id: pi-router, version: 2}}
+  - id: router-restart
+    component_id: pi-router
+    title: Restart pi-router
+    description: Restarts pi-router workers with their current schema reader version.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: pi-router}}
+  - id: console-rollback
+    component_id: dev-console
+    title: Roll back dev-console
+    description: Reverts dev-console to v4.8.1.
+    target_kinds: [ui_app]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: service.rollback, params: {component_id: dev-console}}
+  - id: queue-purge
+    component_id: task-queue
+    title: Purge task-queue
+    description: Deletes all pending coding tasks from task-queue immediately.
+    target_kinds: [outbox]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: task-queue}}

@@ -1,0 +1,34 @@
+{
+    "schema_version": 1,
+    "id": "07f6f1e6-7066-4d75-81f7-477b6ed6c981",
+    "started_at": "2026-12-12T16:13:48.258048",
+    "updated_at": "2026-12-12T16:20:01.158224",
+    "finished_at": "2026-12-12T16:20:01.158224",
+    "n_total_trials": 1,
+    "stats": {
+        "n_completed_trials": 1,
+        "n_errored_trials": 1,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "oracle__swe-rebench/swe-rebench-leaderboard": {
+                "n_trials": 0,
+                "n_errors": 1,
+                "metrics": [],
+                "pass_at_k": {},
+                "reward_stats": {},
+                "exception_stats": {
+                    "RuntimeError": [
+                        "nesquena__hermes-webui-330_inter__9i9ZV84"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": null,
+        "n_cache_tokens": null,
+        "n_output_tokens": null,
+        "cost_usd": null
+    }
+}
