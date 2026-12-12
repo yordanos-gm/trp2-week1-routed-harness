@@ -33,3 +33,12 @@
 - Routing trace logs (`decisions.jsonl`) were written inside the container at `/testbed/traces/decisions.jsonl` rather than the host workspace.
 
 
+
+## Evaluation & Design Artifacts
+- [RESULTS.md](./RESULTS.md) — Held-out per-task results (`HELDOUT.md`), trial telemetry, and switch economics/break-even comparison.
+- [DESIGN.md](./DESIGN.md) — Router architecture, estimator-to-policy handoff, policy ordering, and context/cache behavior.
+- [MEMO.md](./MEMO.md) — Decision memo with recommendation, savings/tradeoffs, observability, and `/route-off`.
+- [CLAIMS.md](./CLAIMS.md) — Evidence-backed claims aligned with code and evaluation artifacts.
+- [KNOWN_GAPS.md](./KNOWN_GAPS.md) — Documented gaps in task reward, turn-1 `400` errors, telemetry, and cache tracking.
+- [FAILURES.md](./FAILURES.md) — Observed failures across routed runs, baseline runs, and testbed execution.
+- [PREDICTIONS.md](./PREDICTIONS.md) — Calibrated predictions and numerical Brier score (`0.0080`).

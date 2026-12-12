@@ -55,24 +55,7 @@ export function evaluatePolicy(
   const requestedModel =
     policy.allowedModels.find((m) => m.id === suggestion.suggestedModelId) ?? cheapModel;
 
-  if (taskSpendSoFarUsd >= policy.costCeilingUsdPerTask) {
-    const target = cheapModel;
-    return {
-      selectedModel: target,
-      selectedEffort: "low",
-      firedRule: "P1_TASK_COST_CEILING_REACHED",
-      floorApplied: true,
-      switchedModel: currentModel?.id !== target.id,
-      switchedEffort: currentEffort !== "low",
-      droppedForeignThinkingBlocks:
-        policy.dropForeignThinkingBlocksOnSwitch &&
-        currentModel !== null &&
-        currentModel.id !== target.id &&
-        currentModel.provider !== target.provider,
-    };
-  }
-
-  const matchedSensitive = signals.touchedPaths.find((p) =>
+ const matchedSensitive = signals.touchedPaths.find((p) =>
     policy.sensitivePathFloors.some((f) => p.replace(/\\/g, "/").startsWith(f.prefix))
   );
   if (matchedSensitive) {
@@ -96,6 +79,25 @@ export function evaluatePolicy(
     };
   }
 
+
+  if (taskSpendSoFarUsd >= policy.costCeilingUsdPerTask) {
+    const target = cheapModel;
+    return {
+      selectedModel: target,
+      selectedEffort: "low",
+      firedRule: "P1_TASK_COST_CEILING_REACHED",
+      floorApplied: true,
+      switchedModel: currentModel?.id !== target.id,
+      switchedEffort: currentEffort !== "low",
+      droppedForeignThinkingBlocks:
+        policy.dropForeignThinkingBlocksOnSwitch &&
+        currentModel !== null &&
+        currentModel.id !== target.id &&
+        currentModel.provider !== target.provider,
+    };
+  }
+
+ 
   const stepUpTriggered =
     signals.failedCommandStreak >= policy.stepUpOnFailedCommands ||
     signals.failingTestCount >= policy.stepUpOnFailingTests ||
