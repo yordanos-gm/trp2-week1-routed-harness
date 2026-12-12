@@ -122,6 +122,20 @@ export function evaluatePolicy(
     };
   }
 
+  const lastLatencyMs = (signals as { lastLatencyMs?: number }).lastLatencyMs ?? 0;
+  if (policy.latencyTargetMs > 0 && lastLatencyMs > policy.latencyTargetMs && requestedModel.tier === "strong") {
+    const target = cheapModel;
+    return {
+      selectedModel: target,
+      selectedEffort: "low",
+      firedRule: "P3B_LATENCY_TARGET_EXCEEDED",
+      floorApplied: false,
+      switchedModel: currentModel?.id !== target.id,
+      switchedEffort: currentEffort !== "low",
+      droppedForeignThinkingBlocks: policy.dropForeignThinkingBlocksOnSwitch && currentModel !== null && currentModel.id !== target.id && currentModel.provider !== target.provider,
+    };
+  }
+
   const wantsCheap = requestedModel.tier === "cheap";
   if (wantsCheap && currentModel && currentModel.tier !== "cheap") {
     const cacheCold = !estimate.cacheWarmBeforeCall || Boolean(estimate.reasonCacheCold);
@@ -223,4 +237,5 @@ export function formatTaskReceipt(
     `Estimated cost if pinned to ${baselineModel.id} [ESTIMATE]: $${estimatedPinnedBaselineUsd.toFixed(6)}`,
   ].join("\n");
 }
+
 
